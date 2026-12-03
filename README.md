@@ -1,64 +1,95 @@
 # eyear-team
 
-EYEAR 팀원끼리 주고받을 내용을 두는 레포다. 팀원마다 inbox 파일이 하나씩 있다. 각자 작업 레포에서 Claude Code를 켜면, Claude가 자기 inbox를 먼저 읽고 알려 준다.
+How the four EYEAR developers coordinated across four repositories, and the configuration of the shared AWS EC2 server.
 
-- 규칙: [RULES.md](RULES.md)
-- inbox: [banseok](inbox/banseok.md) · [hyochang](inbox/hyochang.md) · [jungbin](inbox/jungbin.md) · [yewon](inbox/yewon.md)
-- 연결 구조 (누가 무엇을 MQTT·HTTP로 주고받는지, 준비 상태): [docs/connections.md](docs/connections.md)
-- 첫 통합 테스트 진행표 (11-26 목): [docs/integration_2026-11-26.md](docs/integration_2026-11-26.md)
-- 팀 서버 (AWS EC2, main push → 자동 배포) 설정 원본과 운영 명령: [deploy/README.md](deploy/README.md)
+Each member worked in their own repository with [Claude Code](https://claude.com/claude-code) as a coding agent. Interface changes and requests between components did not go through chat. They went into a **git-based inbox**: one Markdown file per member in this repository, which that member's agent reads automatically at the start of every session.
 
-## 어떻게 쓰나
-- 작업하다 다른 팀원에게 알릴 게 생기면 Claude가 문안을 보여 준다. 확인하면 상대 inbox 파일 맨 아래에 추가한다.
-- eyear-team을 커밋·푸시하면 전달된다. 상대가 다음에 Claude를 켤 때 자동으로 pull 되고 읽힌다.
-- 받은 메시지는 처리하고 나서 지운다. 기록은 git 이력에 남는다.
-- Claude 없이 직접 써도 된다. 형식은 RULES.md를 따른다.
+## How it works
 
-## 설정 (각자 한 번)
-
-### 1. 작업 레포 옆에 클론
-상대 경로 `../eyear-team`을 쓰므로, 작업 레포와 같은 폴더에 둔다.
-```
-<아무 폴더>/
-├── eyear-worldmodel/   ← 자기 작업 레포 (eyear-node, eyear-orchestrator, eyear-app ...)
-└── eyear-team/         ← 이 레포
+```mermaid
+sequenceDiagram
+  participant A as Sender (member + agent)
+  participant T as eyear-team (git)
+  participant B as Receiver's agent
+  A->>A: Interface change in own repo (e.g. Node schema 0.2)
+  A->>A: Agent drafts a message, member approves the wording
+  A->>T: Append to inbox/<receiver>.md, commit and push
+  B->>T: Session-start hook: git pull, print RULES.md + own inbox
+  B->>B: Agent summarizes new messages before any work
+  B->>T: Reply in sender's inbox, delete handled items
 ```
 
-### 2. 작업 레포의 CLAUDE.md 끝에 추가
-`<id>`는 자기 id(banseok, hyochang, jungbin, yewon)로 바꾼다. CLAUDE.md가 없으면 새로 만든다.
-```markdown
-## 팀 공유 (eyear-team inbox)
-- 다른 팀원에게 알릴 내용은 `../eyear-team/inbox/<받는 사람 id>.md`에 쓴다.
-- 세션 시작 훅이 eyear-team을 pull 하고 RULES.md와 내 inbox(`inbox/<id>.md`)를 출력해 준다.
-  규칙은 RULES.md를 따르고, inbox에 항목이 있으면 작업 전에 먼저 알린다.
-```
+- **One file per member:** [banseok](inbox/banseok.md) · [hyochang](inbox/hyochang.md) · [jungbin](inbox/jungbin.md) · [yewon](inbox/yewon.md). Messages are appended at the bottom; only the receiver deletes them, and the history stays in git.
+- **Fixed format** ([RULES.md](RULES.md)): a one-line title, the kind (change notice, request, question, reply), a short body, a link to the agreed document and commit, the action needed, and whether a reply is expected. Agreed facts (schemas, topics) live in the owner's repository; the message only points to them.
+- **Human in the loop:** an agent never writes to another member's inbox without showing the draft first, and pushing is done by the member.
+- **What may not be written here:** raw video or audio, face or voice data, passwords, and API keys. This repository is public.
 
-### 3. 작업 레포에 `.claude/settings.local.json` 만들기 (필수)
-이 설정을 넣으면 두 가지가 된다.
-- 세션을 시작할 때 이 레포를 pull 하고, RULES.md와 자기 inbox를 Claude에게 보여 준다. CLAUDE.md의 `@../` import는 작업 폴더 밖 파일이라 불러와지지 않아서 이 방법을 쓴다.
-- Claude가 eyear-team 폴더를 작업 범위로 인식해서 다른 팀원 inbox에 쓸 수 있다.
+## In numbers
 
-개인 설정이므로 커밋하지 않는다. `.gitignore`에 `.claude/settings.local.json`을 추가한다.
-```json
-{
-  "permissions": {
-    "additionalDirectories": ["<자기 컴퓨터의 eyear-team 절대 경로>"]
-  },
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "d=\"$CLAUDE_PROJECT_DIR/../eyear-team\"; git -C \"$d\" pull --ff-only -q 2>/dev/null || echo \"[eyear-team] pull 실패: 아래 내용이 최신이 아닐 수 있음 (원격 설정·네트워크·로컬 변경 확인)\"; cat \"$d/RULES.md\" \"$d/inbox/<id>.md\"",
-            "timeout": 20
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-- 이미 settings.local.json이 있으면 내용을 합친다.
-- pull은 `--ff-only`라서, 로컬에 커밋하지 않은 변경이 있으면 아무것도 덮어쓰지 않고 실패 문구만 출력한다.
-- macOS·Linux 기준이다. Windows는 Git Bash가 설치돼 있어야 훅이 동작한다.
+27 messages between 4 members from 2026-11-06 to 2026-11-27, during which the Node schema went from 0.1 to 0.2, WorldSnapshot 2.0 was agreed, and the whole chain moved onto AWS EC2.
+
+Examples from the history:
+
+| Date | Exchange | Commits |
+| --- | --- | --- |
+| 11-19 | Node → World Model: real Node messages were all rejected by the parser because of `schema_version: "0.2"`. Fixed and confirmed the same day | [2a28373](https://github.com/HY-LG-EYEAR/eyear-team/commit/2a28373), [0f58b60](https://github.com/HY-LG-EYEAR/eyear-team/commit/0f58b60) |
+| 11-25 → 11-26 | A dry run with a recorded Node session found the sleep question asked twice. The World Model fixed the person ID inside a track the next day | [37855b6](https://github.com/HY-LG-EYEAR/eyear-team/commit/37855b6), [b4f5a81](https://github.com/HY-LG-EYEAR/eyear-team/commit/b4f5a81) |
+| 11-26 | World Model added an appliance simulator, so the integration plan moved appliance tests from step 8 to step 2 | [b9907ae](https://github.com/HY-LG-EYEAR/eyear-team/commit/b9907ae) |
+
+## Contents
+
+| Path | What |
+| --- | --- |
+| [RULES.md](RULES.md) | Message rules every agent reads at session start (Korean) |
+| [inbox/](inbox/) | One inbox per member |
+| [docs/connections.md](docs/connections.md) | Who sends what to whom over MQTT and HTTP (Korean) |
+| [docs/integration_2026-11-26.md](docs/integration_2026-11-26.md) | Record of the first integration test plan (Korean) |
+| [deploy/](deploy/README.md) | AWS EC2 server: systemd units, Mosquitto config, auto-deploy script (Korean) |
+
+## Setup (each member, once)
+
+1. Clone this repository next to your work repository, because the hook uses the relative path `../eyear-team`.
+
+   ```
+   <any folder>/
+   ├── eyear-worldmodel/   ← your work repository (eyear-node, eyear-orchestrator, eyear-app, ...)
+   └── eyear-team/         ← this repository
+   ```
+
+2. Add the following to the end of your work repository's `CLAUDE.md`, replacing `<id>` with banseok, hyochang, jungbin, or yewon.
+
+   ```markdown
+   ## 팀 공유 (eyear-team inbox)
+   - 다른 팀원에게 알릴 내용은 `../eyear-team/inbox/<받는 사람 id>.md`에 쓴다.
+   - 세션 시작 훅이 eyear-team을 pull 하고 RULES.md와 내 inbox(`inbox/<id>.md`)를 출력해 준다.
+     규칙은 RULES.md를 따르고, inbox에 항목이 있으면 작업 전에 먼저 알린다.
+   ```
+
+3. Create `.claude/settings.local.json` in your work repository (personal, do not commit). The hook pulls this repository and prints the rules and your inbox at session start; `additionalDirectories` lets the agent write to other inboxes. A `@../` import in `CLAUDE.md` does not work because the file is outside the project folder.
+
+   ```json
+   {
+     "permissions": {
+       "additionalDirectories": ["<absolute path of eyear-team on your computer>"]
+     },
+     "hooks": {
+       "SessionStart": [
+         {
+           "hooks": [
+             {
+               "type": "command",
+               "command": "d=\"$CLAUDE_PROJECT_DIR/../eyear-team\"; git -C \"$d\" pull --ff-only -q 2>/dev/null || echo \"[eyear-team] pull 실패: 아래 내용이 최신이 아닐 수 있음 (원격 설정·네트워크·로컬 변경 확인)\"; cat \"$d/RULES.md\" \"$d/inbox/<id>.md\"",
+               "timeout": 20
+             }
+           ]
+         }
+       ]
+     }
+   }
+   ```
+
+   - Merge with an existing `settings.local.json` if you have one.
+   - The pull uses `--ff-only`, so local uncommitted changes are never overwritten; the hook only prints a warning.
+   - macOS and Linux. On Windows the hook needs Git Bash.
+
+Without Claude Code, write messages by hand in the same format.

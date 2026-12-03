@@ -1,10 +1,10 @@
 # EYEAR 서버 (AWS EC2) 설정 원본
 
 팀 서버를 다시 만들거나 설정을 확인할 때 쓰는 파일. **비밀번호·API 키·.pem은 여기에 넣지 않는다** (이 레포는 공개).
-담당: 신반석 (2026-11-27). 서버에 있는 것과 같은 내용이며, 서버 설정을 바꾸면 여기도 같이 고친다.
+작성 2026-11-27. 서버에 있는 것과 같은 내용이며, 서버 설정을 바꾸면 여기도 같이 고친다.
 
 ## 지금 서버
-- AWS 서울(ap-northeast-2), Ubuntu 24.04, t3.medium(메모리 4GB) + 스왑 2GB, 디스크 20GB, 탄력적 IP `13.125.114.142`
+- AWS 서울(ap-northeast-2), Ubuntu 24.04, t3.medium(메모리 4GB) + 스왑 2GB, 디스크 20GB, 탄력적 IP 1개 (주소는 팀 안에서만 공유)
 - 보안 그룹(바깥에서 들어올 수 있는 포트): 22(SSH, 관리자 IP만), 1883(MQTT, 비밀번호), 8081(앱 백엔드)
   - 열지 않음: 8765(중앙), 1884(서버 안 MQTT), 5432(DB), 8770(Node 등록 — 집 와이파이 전용)
 - Node(카메라·마이크·레이더)는 서버에 올리지 않는다. 원본 영상·음성은 Node 밖으로 나가지 않음 (R-10).
@@ -48,6 +48,6 @@ curl -s http://127.0.0.1:8765/v1/status                        # 중앙 상태 (
    - orchestrator: `python3 -m venv .venv && .venv/bin/pip install -e . scikit-learn==1.9.1`, `.env`는 `orchestrator.env.example` 참고
    - worldmodel: `python3 -m venv .venv && .venv/bin/pip install -e .`
    - app: PostgreSQL 사용자·DB `eyear` 만들기, `cd backend && ./gradlew bootJar -x test`, jar를 `~/deploy/app.jar`로 복사,
-     `~/.config/eyear/app.env`(`app.env.example`, 권한 600), `~/secret.properties`(정예원에게 받은 키 7개, 권한 600)
+     `~/.config/eyear/app.env`(`app.env.example`, 권한 600), `~/secret.properties`(앱 담당이 직접 전달한 소셜 로그인 키 등 7개, 권한 600)
 5. `eyear-deploy.sh` → `~/deploy/` (실행 권한), `systemd/*` → `/etc/systemd/system/`,
    `sudo systemctl daemon-reload && sudo systemctl enable --now eyear-orchestrator eyear-worldmodel eyear-devices eyear-app eyear-deploy.timer`
